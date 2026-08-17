@@ -1,0 +1,60 @@
+# Workstation / development environment.
+#
+# EXACT PINS ARE DELIBERATE. This project spans four moving Google surfaces
+# (GEAP Control Plane, Agent Registry, Discovery Engine, Agent Runtime) and the
+# SDKs that address them ship breaking renames without deprecation warnings --
+# `vertexai` -> `agentplatform` landed inside google-cloud-aiplatform with no
+# warning at all. See MANAGED_AGENT_CAPABILITIES.md §0b and worklog F-54.
+#
+# The pin that matters most is google-cloud-aiplatform: `AdkApp` is *pickled*
+# into the Agent Runtime container, so the workstation and the container must
+# resolve the SAME version, or the deploy builds successfully and then fails to
+# load. `agent_generator/deploy_to_agent_runtime.py::REQUIREMENTS` must be kept
+# in lockstep with this file.
+#
+# To bump: change ONE line, run the offline tests, then deploy and read
+# `reasoning_engine_stderr` in Cloud Logging (worklog F-49). Never bump several
+# at once -- there is no CI to tell you which one broke it.
+#
+# Verified working set, 2026-07-31, Python 3.12.13.
+
+# --- Google Gen AI SDK: runtime calls (agents.*, interactions.*, models.*) ----
+# Bound to the Agent Platform backend via genai.Client(vertexai=True).
+google-genai==2.15.0
+
+# --- Agent Platform SDK: resource management (Agent Engines) ------------------
+# Imported as `agentplatform` (current) or `vertexai` (legacy alias, same
+# object). `[agent_engines]` pulls the deploy-time extras.
+google-cloud-aiplatform[agent_engines]==1.163.0
+
+# --- Google ADK: the meta-agent framework -------------------------------------
+# A bare {var} in an ADK instruction is session state and blanks the chat
+# (worklog F-44). Templating internals move between versions; do not bump blind.
+google-adk==2.5.0
+
+# --- Deploy-time pickling -----------------------------------------------------
+# The container unpickles the app with cloudpickle. A version skew against the
+# workstation is a deploy that builds and then fails to load (worklog F-52).
+cloudpickle==3.1.2
+
+# --- Publishing to Gemini Enterprise ------------------------------------------
+# `deploy_to_agent_runtime.py::publish_to_gemini_enterprise` shells out to the
+# `agents-cli` binary. It was missing from this file until Session 14c and was
+# only present on the original workstation as a `uv tool` install -- so a
+# colleague following the README got all the way to the last step and then hit
+# "agents-cli: command not found", with the engine already deployed.
+#
+# 1.0.0 is what every deploy in this repo has actually been made with. PyPI is
+# at 1.2.1; do not float to it without redeploying and checking the GE card,
+# since this is the component that writes the registration.
+google-agents-cli==1.0.0
+
+# --- Demo data path -----------------------------------------------------------
+google-cloud-bigquery==3.42.2
+
+# --- A2A bridge ---------------------------------------------------------------
+# Cloud Run actually builds from a2a_bridge/requirements.txt. Keep the two in
+# sync; these are here so the bridge can be run locally from the root venv.
+fastapi==0.141.1
+uvicorn==0.52.0
+pydantic==2.13.4

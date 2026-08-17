@@ -1,0 +1,44 @@
+# Cloud Run build manifest for the Universal A2A Bridge.
+# `gcloud run deploy ... --source=./a2a_bridge` builds from THIS file, not the
+# root requirements.txt.
+#
+# EXACT PINS ARE DELIBERATE -- a source deploy resolves dependencies fresh every
+# time, so an unpinned bridge silently ships a different SDK on every deploy.
+#
+# The old floor here was `google-genai>=1.5.0`, which would happily have
+# installed a v1 SDK with no `client.interactions` at all. That is the exact
+# class of breakage these pins exist to prevent.
+#
+# Two contracts this container must not break, both guarded by
+# `test_a2a_pydantic_resilience.py` -- run it before every deploy:
+#   - A2A v0.3.0 `role` is Literal["agent","user"]; pydantic enforces the enum.
+#   - `client.interactions.create(..., background=True)` must exist.
+#
+# Verified working set, 2026-07-31, Python 3.12. Keep in sync with the root
+# requirements.txt.
+
+# Gen AI SDK, bound to the Agent Platform backend via Client(vertexai=True).
+google-genai==2.15.0
+
+# ADC on Cloud Run. Transitive via google-genai, pinned so a bridge rebuild
+# cannot pick up a new auth stack on its own.
+google-auth==2.56.2
+
+# Durable session store (worklog F-10). session_store.py reads the newest row
+# per (agent, session) out of BigQuery whenever the in-process L1 cache misses,
+# which is exactly what a cold start or a scale-out looks like.
+#
+# THIS LINE IS LOAD-BEARING AND ITS ABSENCE IS SILENT. build_session_store()
+# fails open by design -- a BigQuery outage must not take the bridge down -- so
+# a container built without this package starts happily, logs
+# `session_store.init backend=memory`, and drops every session on the next cold
+# start. That is F-10 unfixed, with a green deploy. Same version as the root
+# requirements.txt.
+google-cloud-bigquery==3.42.2
+
+fastapi==0.141.1
+# ASGI layer under FastAPI. Transitive, pinned because a starlette bump inside
+# FastAPI's allowed range is enough to change request handling.
+starlette==1.3.1
+uvicorn==0.52.0
+pydantic==2.13.4
